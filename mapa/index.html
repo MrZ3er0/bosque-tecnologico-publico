@@ -13,5 +13,8 @@ canvas{display:block;width:100%!important;height:100%!important;touch-action:non
 .a b{font-weight:600;margin-left:6px;min-width:18px;height:18px;border-radius:9px;padding:0 5px;font-size:11px;background:#e8edf7;color:#33425f;display:flex;align-items:center;justify-content:center}
 .a.sel{color:#fff}.a.mio{font-size:13.5px;z-index:3;box-shadow:0 0 0 2.5px #fff,0 5px 16px rgba(10,25,60,.45);color:#fff}
 .o{font-size:11px;color:#fff;text-shadow:0 1px 4px #0a1c3c,0 0 2px #0a1c3c}
+.con{flex-direction:column}.con.mio{z-index:3}.con .a{display:flex;align-items:center;position:relative;margin-top:-7px}
+.caras{display:flex;animation:llega .35s}.caras span{width:44px;height:44px;border-radius:50%;overflow:hidden;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(10,25,60,.4);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;background:#fff}.caras span+span{margin-left:-12px}.caras svg{width:100%;height:100%;display:block}.caras .mas{background:#14223f;color:#fff}
+@keyframes llega{from{transform:scale(.4);opacity:0}}@media(prefers-reduced-motion:reduce){.caras{animation:none}}
 body.quieto .n{display:none}
 </style><body><div id="lienzo"></div><script src="puente-web.js"></script><script src="mapa.js"></script><script>parent.PuenteWeb.arranca()</script></body></html>
