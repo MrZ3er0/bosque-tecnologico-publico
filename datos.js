@@ -1,0 +1,100 @@
+// Los datos: los mismos que usa la aplicación, con el mismo cifrado y la misma forma de juntar cambios.
+const API = 'https://api.github.com/repos/', DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'], MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const ROLES = { admin: 'Administrador', actividades: 'Moderador de actividades', abajo: 'Moderador del patio', trabajador: 'Trabajador' };
+
+// ---------- Fechas. Van como texto «2026-12-28», y las cuentas se hacen al mediodía para que el cambio de hora no mueva el día.
+const dos = n => String(n).padStart(2, '0'), aTexto = d => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`, aFecha = t => { const [a, m, d] = t.split('-').map(Number); return new Date(a, m - 1, d, 12); };
+const hoy = () => aTexto(new Date()), mas = (t, n) => { const d = aFecha(t); d.setDate(d.getDate() + n); return aTexto(d); }, diaSem = t => (aFecha(t).getDay() + 6) % 7, lunesDe = t => mas(t, -diaSem(t)), sabadoDe = t => mas(t, (5 - diaSem(t) + 7) % 7);
+const may = s => s.charAt(0).toUpperCase() + s.slice(1), larga = t => `${DIAS[diaSem(t)]} ${+t.slice(8)} de ${MESES[+t.slice(5, 7) - 1]}`, cerca = t => t === hoy() ? 'Hoy' : t === mas(hoy(), 1) ? 'Mañana' : may(larga(t));
+const min = h => { const [a, b] = h.split(':').map(Number); return a * 60 + (b || 0); }, hora = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + dos(m) : ''} ${h < 12 ? 'am' : 'pm'}`; }, rango = (i, f) => `${hora(i)} a ${hora(f)}`;
+const horaDicha = t => t === '12:00' ? '12 del día' : t === '00:00' || t === '24:00' ? '12 de la noche' : hora(t), lista = l => l.length < 2 ? l[0] || '' : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1];
+const pesos = n => (n < 0 ? '−' : '') + '$' + String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, '.'), llano = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+// ---------- Cifrado
+const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, b64u = u => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const de64 = t => { const s = atob(t.replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+const enBytes = t => new TextEncoder().encode(t), enTexto = u => new TextDecoder().decode(u);
+const llave = k => crypto.subtle.importKey('raw', de64(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
+const cierra = async (k, t) => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await llave(k), enBytes(t))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return JSON.stringify({ c: b64u(u) }); };
+const abre = async (k, sobre) => { const u = de64(JSON.parse(sobre).c); return enTexto(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, await llave(k), u.subarray(12)))); };
+const huella = async (pin, sal) => b64u(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-1', salt: de64(sal), iterations: 60000 }, await crypto.subtle.importKey('raw', enBytes(pin), 'PBKDF2', false, ['deriveBits']), 256)));
+const leeCodigo = t => { try { const m = /BT(A?)1\.([A-Za-z0-9_-]+)/.exec(t); if (!m) return null; const j = JSON.parse(enTexto(de64(m[2]))); return j.r && j.t && j.u && j.k ? { r: j.r, t: j.t, u: j.u, k: j.k, a: !!m[1] } : null; } catch { return null; } };
+
+// ---------- Lo guardado en este navegador
+const vacio = () => ({ con: null, dentro: false, invitado: false, comun: {}, pend: [], etag: '', sha: '', mio: null, etagMio: '', alDia: 0, uso: 0 });
+let S = { ...vacio(), aj: { modo: 0, letra: 1 }, red: '', privados: {} };
+const guarda = () => { try { const { red, privados, ...x } = S; localStorage.setItem('bosque', JSON.stringify(x)); } catch { S.red = 'Este navegador no deja guardar datos. Quita el modo privado.'; } };
+const carga = () => { try { Object.assign(S, JSON.parse(localStorage.getItem('bosque') || '{}')); } catch { } };
+const olvida = () => { S = { ...S, ...vacio(), privados: {}, red: '' }; guarda(); };
+
+// ---------- Piezas
+const una = k => { const x = S.comun[k]; return x && !x._x ? x : null; }, de = tipo => Object.entries(S.comun).filter(([k, v]) => k.startsWith(tipo + ':') && !v._x).map(([k, v]) => [k.slice(tipo.length + 1), v]);
+const junta = (mio, otro) => { const r = { ...otro }; Object.entries(mio).forEach(([k, v]) => { if (!r[k] || v._t > (r[k]._t || 0)) r[k] = v; }); return r; };
+const nuevoId = () => Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(3))).toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Cambia piezas. Sin valor, se borran. */
+const cambia = o => { const antes = {}; Object.entries(o).forEach(([k, v]) => { antes[k] = una(k); const t = Math.max(Date.now(), Object.values(S.comun).reduce((m, x) => Math.max(m, x._t || 0), 0) + 1); S.comun = { ...S.comun, [k]: { ...(v || { _x: true }), _t: t, _b: S.con.u } }; if (!S.pend.includes(k)) S.pend.push(k); }); guarda(); pronto(); return antes; };
+const limpia = v => { if (!v) return null; const { _t, _b, ...x } = v; return x; };
+/** Una nota que solo puede abrir el administrador. */
+const manda = async (tipo, clave, v) => { const k = `${S.con.u}/${tipo}/${clave}`; const x = v ? { c: await cierra(S.con.k, JSON.stringify(v)) } : null; if (v) S.privados[k] = v; else delete S.privados[k]; return cambia({ ['de:' + k]: x }); };
+/** Abre lo mío que viene cifrado: lo que mandé y lo que me pidieron cubrir. */
+const abreLoMio = async () => { if (!S.con) return; const r = {}, y = S.con.u; await Promise.all([...de('de').filter(([k]) => k.startsWith(y + '/')), ...de('cubrir').filter(([k]) => k.startsWith(y + '/')).map(([k, v]) => ['cubrir:' + k, v])].map(async ([k, v]) => { try { r[k] = JSON.parse(await abre(S.con.k, v.c)); } catch { } })); S.privados = r; };
+const mios = tipo => Object.entries(S.privados).filter(([k]) => k.startsWith(`${S.con?.u}/${tipo}/`)).map(([k, v]) => ({ id: k.split('/').slice(2).join('/'), ...v }));
+
+// ---------- GitHub
+class Fallo extends Error { }
+const pide = async (ruta, op = {}, con = S.con) => {
+  const r = await fetch(API + con.r + '/' + ruta, { cache: 'no-store', ...op, headers: { Authorization: 'Bearer ' + con.t, Accept: 'application/vnd.github+json', ...(op.etag ? { 'If-None-Match': op.etag } : {}) } });
+  if (r.status === 401) throw new Fallo('Tu código ya no sirve. Pídele otro al administrador.');
+  if (r.status === 429 || r.status === 403) throw new Fallo('GitHub pide esperar un poco. Se intenta más tarde.'); if (r.status >= 500) throw new Fallo('GitHub no responde ahora. Se intenta más tarde.'); return r; };
+const lee = async (ruta, etag, con) => { const r = await pide('contents/' + ruta, { etag }, con); if (r.status === 304) return { igual: true }; if (r.status === 404) return {}; if (!r.ok) throw new Fallo('No se pudo leer. Se intenta más tarde.'); const j = await r.json(); let c = j.content; if (j.encoding !== 'base64') c = (await (await pide('git/blobs/' + j.sha, {}, con)).json()).content; return { texto: enTexto(de64(c)), sha: j.sha, etag: r.headers.get('ETag') || '' }; };
+let enRed = null, espera = 0, alCambiar = () => { };
+const pronto = () => { clearTimeout(espera); espera = setTimeout(sincroniza, 900); };
+const sincroniza = () => enRed ||= (async () => { try { await (S.invitado ? visita() : S.con ? alDia() : 0); if (S.invitado || S.con) { S.red = ''; S.alDia = Date.now(); } } catch (e) { S.red = e instanceof Fallo ? e.message : 'Sin internet. Lo que cambies se envía después.'; } finally { enRed = null; guarda(); alCambiar(); } })();
+const visita = async () => { const r = await fetch('publico.json', { cache: 'no-cache' }); if (r.status === 404) { S.comun = {}; return; } if (!r.ok) throw new Fallo('No se puede leer ahora. Se intenta más tarde.'); S.comun = (await r.json()).p || {}; };
+const alDia = async () => {
+  const con = S.con;
+  for (let vez = 0; ; vez++) {
+    const a = await lee('comun.json', vez ? '' : S.etag); if (S.con !== con) return;
+    if (!a.igual) { if (!a.texto) throw new Fallo('No se encuentran los datos.'); S.comun = junta(S.comun, JSON.parse(a.texto).p); S.sha = a.sha; S.etag = a.etag; }
+    if (!S.pend.length) break; if (vez > 4) throw new Fallo('Otro teléfono está guardando a la vez. Se intenta después.');
+    const van = S.pend.map(k => [k, S.comun[k]._t]), p = {}; Object.keys(S.comun).sort().forEach(k => { p[k] = S.comun[k]; });
+    const r = await pide('contents/comun.json', { method: 'PUT', body: JSON.stringify({ message: 'Datos', content: b64(enBytes(JSON.stringify({ v: 1, p }))), sha: S.sha }) });
+    if (r.status === 409 || r.status === 422) { await new Promise(f => setTimeout(f, 200 * (vez + 1))); continue; } if (!r.ok) throw new Fallo('No se pudo guardar. Se intenta después.');
+    S.sha = (await r.json()).content.sha; S.etag = ''; S.pend = S.pend.filter(k => !van.some(([q, t]) => q === k && S.comun[k]._t === t)); break;
+  }
+  const m = await lee(`personas/${con.u}.json`, S.mio ? S.etagMio : ''); if (S.con !== con) return;
+  if (!m.igual) { if (!m.texto) { if (!una('persona:' + con.u)) { olvida(); throw new Fallo('Tu cuenta ya no está. Habla con el administrador.'); } } else { const j = JSON.parse(await abre(con.k, m.texto)); if (S.mio && S.mio.h !== j.h) S.dentro = false; S.mio = j; S.etagMio = m.etag; S.con = { ...con, t: j.t }; } }
+  await abreLoMio(); };
+/** Conecta este navegador con el código que manda el administrador. */
+const conecta = async c => { const a = await lee('comun.json', '', c); if (!a.texto) throw new Fallo('Ese código no abre los datos. Pídele otro al administrador.'); const p = JSON.parse(a.texto).p; if (!p['persona:' + c.u] || p['persona:' + c.u]._x) throw new Fallo('Ese código es de alguien que ya no está.'); let mio; const m = await lee(`personas/${c.u}.json`, '', c); try { mio = JSON.parse(await abre(c.k, m.texto)); } catch { throw new Fallo('Ese código ya no vale. Pídele otro al administrador.'); }
+  Object.assign(S, vacio(), { con: { ...c, t: mio.t || c.t }, comun: p, sha: a.sha, etag: a.etag, mio, etagMio: m.etag, alDia: Date.now() }); await abreLoMio(); guarda(); };
+const entra = async (usuario, pin) => { const p = yo(); if (!p || !S.mio || llano(usuario.trim()) !== llano(p.u) || await huella(pin, S.mio.s) !== S.mio.h) return false; S.dentro = true; S.uso = Date.now(); guarda(); const d = hoy(), l = (S.privados[`${S.con.u}/abre/${d}`]?.l || []).concat(Date.now()).slice(-12); await manda('abre', d, { l }); return true; };
+
+// ---------- Lo ya leído
+const persona = id => { const j = una('persona:' + id); return j ? { id, ...j, corto: `${(j.n || '').split(' ')[0]} ${(j.ap || '').split(' ')[0]}`.trim(), pila: (j.n || '').split(' ')[0], siglas: ((j.n || '')[0] || '') + ((j.ap || '')[0] || '') } : null; }, yo = () => S.con ? persona(S.con.u) : null;
+const gente = () => de('persona').map(([id]) => persona(id)).sort((a, b) => Object.keys(ROLES).indexOf(a.r) - Object.keys(ROLES).indexOf(b.r) || a.n.localeCompare(b.n));
+const areas = () => de('area').map(([id, j]) => ({ id, ...j })).filter(a => a.on !== false).sort((a, b) => (a.o || 0) - (b.o || 0) || a.n.localeCompare(b.n)), area = id => { const a = una('area:' + id); return a && a.on !== false ? { id, ...a } : null; };
+/** Quien solo lleva las actividades no tiene área ni turnos: su sitio es el calendario. */
+const sinArea = p => p?.r === 'actividades' && !p.ca, SIN_TURNOS = '2026-12-28';
+const turno = (p, d) => { const t = una(`turno:${p}/${d}`), q = t && persona(p); return t && !t.no && area(t.a) && q?.r !== 'admin' && !(sinArea(q) && d >= SIN_TURNOS) ? t : null; }, en = (a, d) => gente().filter(p => turno(p.id, d)?.a === a), abreEl = (a, d) => (a.d || [0, 1, 2, 3, 4, 5, 6]).includes(diaSem(d));
+const actividades = () => de('act').map(([id, j]) => ({ id, ...j })).filter(a => /^\d{4}-\d\d-\d\d$/.test(a.d) && (!a.a || area(a.a))).sort((a, b) => a.d.localeCompare(b.d) || a.i.localeCompare(b.i)), puedeAct = () => ['actividades', 'admin'].includes(yo()?.r);
+const PISTAS = [[/torneo|copa|campeon|competen/, 'trofeo'], [/cumple/, 'torta'], [/karaoke|canto|humor/, 'micro'], [/musica|concierto|baile|disco/, 'musica'], [/cine|pelicula/, 'cine'], [/inflable|fiesta|feria|celebra/, 'globos'], [/informatica|taller|curso|clase/, 'joven'], [/ciencia|robot/, 'ciencia'], [/lectura|libro|cuento/, 'libro'], [/reunion|equipo|familia/, 'equipo']];
+const TIPOS = { trofeo: 'Torneo', torta: 'Cumpleaños', micro: 'Karaoke', musica: 'Música', cine: 'Cine', globos: 'Fiesta', joven: 'Taller', ciencia: 'Ciencia', libro: 'Lectura', equipo: 'Reunión' };
+const dibujoDe = a => a.ic || PISTAS.find(p => p[0].test(llano(a.t)))?.[1] || area(a.a)?.ic || 'arbol';
+const firma = l => [0, 1, 2, 3, 4, 5, 6].map(n => { const t = turno(S.con.u, mas(l, n)); return t ? `${t.a} ${t.i} ${t.f}` : ''; }).join('|'), vio = l => { const f = firma(l), v = una(`visto:${S.con.u}/${l}`)?.f; return /^\|+$/.test(f) ? '' : v == null ? 'nueva' : v === f ? 'si' : 'cambio'; };
+/** El horario de la corriente de un día. Nada si no se ha dicho. */
+const corriente = d => { const s = una('luz:' + d); if (s) return s.f || []; const r = de('corriente').sort((a, b) => a[0].localeCompare(b[0])).filter(([k]) => k <= d).pop(); if (!r || r[1].h && d > r[1].h || !r[1].l?.length) return null; const n = Math.round((aFecha(d) - aFecha(r[0])) / 864e5); return r[1].l[n % r[1].l.length].f || []; };
+const tarifa = (l, d) => (l?.length ? [...l].reverse().find(x => x.d <= d) || l[0] : null)?.n || 0;
+/** La semana que se cobra ese sábado, de lunes a sábado. */
+const semana = s => { const g = S.mio?.pg || {}, dias = [5, 4, 3, 2, 1, 0].map(n => mas(s, -n)).map(d => [d, sinArea(yo()) && d >= SIN_TURNOS ? { a: 'act' } : una(`turno:${S.con.u}/${d}`)]).filter(x => x[1] && !x[1].no).map(([d, t]) => ({ d, a: t.a, falta: d in (g.fa || {}), n: tarifa(g.yo, d) || tarifa(g.ar?.[t.a], d) })), otros = (g.ex || []).filter(x => sabadoDe(x.d) === s).map(x => ({ x: x.x || (x.n > 0 ? 'Extra' : 'Descuento'), n: x.n, d: x.d }));
+  [6, 5, 4, 3, 2, 1, 0].map(n => mas(s, -n)).forEach(d => [[d, 'Entrada'], [d + '/s', 'Salida']].forEach(([k, q]) => { const r = g.en?.[k]; if (r?.m > 0 && !(d in (g.fa || {}))) otros.push({ x: q + ' no aceptada', n: -r.m, d }); })); return { dias, otros, total: dias.filter(x => !x.falta).reduce((t, x) => t + x.n, 0) + otros.reduce((t, x) => t + x.n, 0), pagada: g.co?.[s] || 0 }; };
+/** Quién cuida una noche: lo cambiado a mano o la ronda de dos y dos. */
+const deNoche = f => { let q = una('noche:' + f); if (!q) { const r = de('ronda').filter(([k]) => k <= f).sort((a, b) => a[0].localeCompare(b[0])).pop(); if (r && f <= r[1].h) q = Math.floor(Math.round((aFecha(f) - aFecha(r[0])) / 864e5) / 2) % 2 ? r[1].b : r[1].a; } if (!q || !q.p && !q.n) return []; const n = q.n || 'Quien ya no está'; return [persona(q.p) || { id: 'noche ' + n, corto: n, siglas: n.split(' ').map(x => x[0]).join('').slice(0, 2) }]; };
+/** Quién está en el salón ahora y quién viene después: de 7 am a 7 pm, o de 7 pm a 7 am. */
+const enElSalon = (a = new Date()) => { const s = area(una('ajuste:inventario')?.a || 'a1'), h = a.getHours(), d = hoy(); if (!s) return null; const D = f => ({ luna: false, horas: '7 am a 7 pm', gente: en(s.id, f), abre: abreEl(s, f) }), N = f => ({ luna: true, horas: '7 pm a 7 am', gente: deNoche(f), abre: true }); return { s, ya: h < 7 ? N(mas(d, -1)) : h < 19 ? D(d) : N(d), luego: h < 7 ? D(d) : h < 19 ? N(d) : D(mas(d, 1)) }; };
+/** Cómo va una actividad de hoy. */
+const vaAct = (a, t = new Date()) => { const m = t.getHours() * 60 + t.getMinutes(), i = min(a.i), f = min(a.f) <= i ? 1440 : min(a.f); return a.sus ? ['ro', 'Suspendida'] : m >= f ? ['', 'Terminó'] : m >= i ? ['v', 'Ahora'] : i - m <= 60 ? ['am', `En ${i - m} min`] : null; };
+/** El turno de ahora: también el de anoche si pasó de medianoche. */
+const jornada = () => { const h = hoy(), y = S.con.u, haz = d => { const t = turno(y, d); if (!t) return null; const i = aFecha(d); i.setHours(0, min(t.i), 0, 0); const dura = min(t.f) > min(t.i) ? min(t.f) - min(t.i) : min(t.f) - min(t.i) + 1440, f = new Date(+i + dura * 6e4); return { d, t, i, f, cruza: min(t.f) <= min(t.i), e: S.privados[`${y}/e/${d}`], s: S.privados[`${y}/s/${d}`] }; }; const a = haz(mas(h, -1)); return a?.cruza && !a.s && Date.now() < +a.f + (a.e ? 5 * 36e5 : 0) ? a : haz(h); };
+const marca = async (salida, h, j) => { const cae = !j.cruza ? j.d : min(h) < min(j.t.i) ? mas(j.d, 1) : j.d; await manda(salida ? 's' : 'e', j.d, { h, hd: cae, at: Date.now(), sr: !navigator.onLine || !!S.red, rm: false }); };
+const ofertas = () => Object.entries(S.privados).filter(([k]) => k.startsWith('cubrir:')).map(([k, v]) => { const [, a, d] = k.slice(7).split('/'), r = S.privados[`${S.con.u}/cubre/${a}/${d}`]; return { a, d, ...v, r: r && r.o === v.at ? r : null }; }).filter(o => !o.v && !o.r && o.d >= hoy() && area(o.a) && !en(o.a, o.d).length);

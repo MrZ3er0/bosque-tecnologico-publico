@@ -1,0 +1,17 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{height:100%;overflow:hidden;font-family:Roboto,sans-serif}
+#lienzo{position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden;background:linear-gradient(#8fc1ee,#dcedf6 62%,#eef3ea)}
+body.noche #lienzo{background:linear-gradient(#0b1530,#1d3160 62%,#2a3f70)}
+canvas{display:block;width:100%!important;height:100%!important;touch-action:none;opacity:0;transition:opacity .5s}
+.listo canvas{opacity:1}.aire{position:absolute;top:0;left:0;pointer-events:none}
+.n{will-change:transform;position:absolute;left:0;top:0;opacity:0;pointer-events:none;display:flex;align-items:center;white-space:nowrap;transition:opacity .3s;font-weight:600}
+.listo .n{opacity:1}.listo .n.tapado{opacity:0}
+.a{font-size:12.5px;color:#14223f;background:#fff;border-radius:16px;padding:3px 10px 3px 3px;box-shadow:0 2px 9px rgba(10,25,60,.28)}
+.a i{width:24px;height:24px;border-radius:50%;margin-right:6px;display:flex;align-items:center;justify-content:center;color:#fff}.a svg{width:15px;height:15px}
+.a b{font-weight:600;margin-left:6px;min-width:18px;height:18px;border-radius:9px;padding:0 5px;font-size:11px;background:#e8edf7;color:#33425f;display:flex;align-items:center;justify-content:center}
+.a.sel{color:#fff}.a.mio{font-size:13.5px;z-index:3;box-shadow:0 0 0 2.5px #fff,0 5px 16px rgba(10,25,60,.45);color:#fff}
+.o{font-size:11px;color:#fff;text-shadow:0 1px 4px #0a1c3c,0 0 2px #0a1c3c}
+body.quieto .n{display:none}
+</style><body><div id="lienzo"></div><script src="puente-web.js"></script><script src="mapa.js"></script><script>parent.PuenteWeb.arranca()</script></body></html>

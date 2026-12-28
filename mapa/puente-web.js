@@ -1,0 +1,1 @@
+window.Puente = parent.PuenteWeb;
