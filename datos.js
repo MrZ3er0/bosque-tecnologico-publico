@@ -22,9 +22,9 @@ const leeCodigo = t => { try { const m = /BT(A?)1\.([A-Za-z0-9_-]+)/.exec(t); if
 
 // ---------- Lo guardado en este navegador
 const vacio = () => ({ con: null, dentro: false, invitado: false, comun: {}, pend: [], etag: '', sha: '', mio: null, etagMio: '', alDia: 0, uso: 0 });
-let S = { ...vacio(), aj: { modo: 0, letra: 1 }, red: '', privados: {} };
+let S = { ...vacio(), aj: { modo: 0, letra: 1, hora: 1 }, red: '', privados: {} };
 const guarda = () => { try { const { red, privados, ...x } = S; localStorage.setItem('bosque', JSON.stringify(x)); } catch { S.red = 'Este navegador no deja guardar datos. Quita el modo privado.'; } };
-const carga = () => { try { Object.assign(S, JSON.parse(localStorage.getItem('bosque') || '{}')); } catch { } };
+const carga = () => { try { const j = JSON.parse(localStorage.getItem('bosque') || '{}'); Object.assign(S, j, { aj: { ...S.aj, ...j.aj } }); } catch { } };
 const olvida = () => { S = { ...S, ...vacio(), privados: {}, red: '' }; guarda(); };
 
 // ---------- Piezas
@@ -88,6 +88,26 @@ const tarifa = (l, d) => (l?.length ? [...l].reverse().find(x => x.d <= d) || l[
 /** La semana que se cobra ese sábado, de lunes a sábado. */
 const semana = s => { const g = S.mio?.pg || {}, dias = [5, 4, 3, 2, 1, 0].map(n => mas(s, -n)).map(d => [d, sinArea(yo()) && d >= SIN_TURNOS ? { a: 'act' } : una(`turno:${S.con.u}/${d}`)]).filter(x => x[1] && !x[1].no).map(([d, t]) => ({ d, a: t.a, falta: d in (g.fa || {}), n: tarifa(g.yo, d) || tarifa(g.ar?.[t.a], d) })), otros = (g.ex || []).filter(x => sabadoDe(x.d) === s).map(x => ({ x: x.x || (x.n > 0 ? 'Extra' : 'Descuento'), n: x.n, d: x.d }));
   [6, 5, 4, 3, 2, 1, 0].map(n => mas(s, -n)).forEach(d => [[d, 'Entrada'], [d + '/s', 'Salida']].forEach(([k, q]) => { const r = g.en?.[k]; if (r?.m > 0 && !(d in (g.fa || {}))) otros.push({ x: q + ' no aceptada', n: -r.m, d }); })); return { dias, otros, total: dias.filter(x => !x.falta).reduce((t, x) => t + x.n, 0) + otros.reduce((t, x) => t + x.n, 0), pagada: g.co?.[s] || 0 }; };
+const saludo = h => h >= 5 && h < 12 ? 'Buenos días' : h >= 12 && h < 19 ? 'Buenas tardes' : 'Buenas noches';
+/** Quien nació un 29 de febrero lo celebra el 28 cuando el año no lo trae. */
+const cumplen = d => gente().filter(p => p.cu && (p.cu === d.slice(5) || p.cu === '02-29' && d.slice(5) === '02-28' && aFecha(mas(d, 1)).getMonth() === 2));
+const avisos = () => de('aviso').map(([id, x]) => ({ id, ...x })).sort((p, q) => q.at - p.at), leyo = (a, p) => una(`leido:${a.id}/${p}`)?.at || 0, leen = a => gente().filter(p => p.r !== 'admin' && p.id !== a.by), sinLeer = () => avisos().filter(a => a.by !== S.con.u && Date.now() - a.at < 7 * 864e5 && !leyo(a, S.con.u));
+
+// ---------- Cambios de turno entre compañeros. Uno propone, el otro responde y el administrador decide desde la aplicación.
+const trueques = () => de('trueque').map(([id, j]) => ({ id, ...j, si: una('truequeq:' + id), ok: una('truequea:' + id) })).sort((a, b) => b.at - a.at), empieza = (p, d) => { const t = turno(p, d); if (!t) return 0; const f = aFecha(d); f.setHours(0, min(t.i), 0, 0); return +f; };
+const sePuede = t => { const ya = Date.now(), luego = (p, d) => empieza(p, d) > ya; if (!persona(t.q) || turno(t.p, t.d)?.a !== t.a || !luego(t.p, t.d)) return false; return !t.v ? !turno(t.q, t.d) : t.v === t.d ? turno(t.q, t.d)?.a === t.b && luego(t.q, t.d) : !turno(t.q, t.d) && !turno(t.p, t.v) && turno(t.q, t.v)?.a === t.b && luego(t.q, t.v); };
+const trato = t => t.ok ? t.ok.ok ? 'si' : 'no' : t.si && !t.si.ok ? 'nopuede' : !sePuede(t) ? 'caduco' : t.si ? 'jefe' : 'espera';
+const breve = d => `${DIAS[diaSem(d)]} ${+d.slice(8)}`, dichoT = (t, y = S.con.u) => { const a = una('area:' + t.a)?.n || 'su área', b = una('area:' + t.b)?.n || 'su área', p = persona(t.p)?.pila || 'Alguien', q = persona(t.q)?.pila || 'alguien', x = breve(t.d), v = t.v && breve(t.v);
+  if (t.p === y) return !t.v ? `${q} trabaja por ti el ${x} en ${a}.` : t.v === t.d ? `El ${x} vas a ${b} y ${q} a ${a}.` : `${q} trabaja por ti el ${x} en ${a}, y tú por ${q} el ${v} en ${b}.`;
+  return !t.v ? `Trabajas por ${p} el ${x} en ${a}.` : t.v === t.d ? `El ${x} vas a ${a} y ${p} a ${b}.` : `Trabajas por ${p} el ${x} en ${a}, y ${p} por ti el ${v} en ${b}.`; };
+const porCambiar = p => Array.from({ length: 14 }, (_, n) => mas(hoy(), n + 1)).filter(d => turno(p, d)), conQuien = d => gente().filter(p => p.id !== S.con.u && p.r !== 'admin' && !sinArea(p) && turno(p.id, d)?.a !== turno(S.con.u, d)?.a);
+
+// ---------- Fotos de las actividades
+const cajon = {}; const verFoto = async id => { if (cajon[id]) return cajon[id]; const r = await fetch(`${API}${S.con.r}/contents/fotos/${id}.jpg`, { headers: { Authorization: 'Bearer ' + S.con.t, Accept: 'application/vnd.github.raw+json' } }); if (!r.ok) throw new Fallo('No se pudo ver la foto.'); return cajon[id] = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'image/jpeg' })); };
+/** Achica la foto. Al volver a guardarla se pierde lo que traía escondido, como el lugar. */
+const achica = async (f, hd) => { const u = URL.createObjectURL(f); try { const i = new Image(); i.src = u; await i.decode(); const k = Math.min(1, (hd ? 2200 : 1100) / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return await new Promise(ok => c.toBlob(ok, 'image/jpeg', hd ? .86 : .72)); } finally { URL.revokeObjectURL(u); } };
+const subeFoto = async b => { const id = nuevoId(), r = await pide(`contents/fotos/${id}.jpg`, { method: 'PUT', body: JSON.stringify({ message: 'Foto', content: b64(new Uint8Array(await b.arrayBuffer())) }) }); if (!r.ok) throw new Fallo('No se pudo subir la foto.'); cajon[id] = URL.createObjectURL(b); return id; };
+const quitaFoto = async id => { try { const r = await pide(`contents/fotos/${id}.jpg`); if (r.ok) await pide(`contents/fotos/${id}.jpg`, { method: 'DELETE', body: JSON.stringify({ message: 'Foto', sha: (await r.json()).sha }) }); } catch { } };
 /** Quién cuida una noche: lo cambiado a mano o la ronda de dos y dos. */
 const deNoche = f => { let q = una('noche:' + f); if (!q) { const r = de('ronda').filter(([k]) => k <= f).sort((a, b) => a[0].localeCompare(b[0])).pop(); if (r && f <= r[1].h) q = Math.floor(Math.round((aFecha(f) - aFecha(r[0])) / 864e5) / 2) % 2 ? r[1].b : r[1].a; } if (!q || !q.p && !q.n) return []; const n = q.n || 'Quien ya no está'; return [persona(q.p) || { id: 'noche ' + n, corto: n, siglas: n.split(' ').map(x => x[0]).join('').slice(0, 2) }]; };
 /** Quién está en el salón ahora y quién viene después: de 7 am a 7 pm, o de 7 pm a 7 am. */
